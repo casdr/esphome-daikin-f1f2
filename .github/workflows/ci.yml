@@ -28,6 +28,10 @@ jobs:
         run: python -m py_compile tools/*.py tests/*.py
       - name: Tool tests (log converter, survey, frame catalogue)
         run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: ATmega firmware host tests
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Iatmega-firmware/src atmega-firmware/test/test_hbs.c atmega-firmware/src/hbs.c atmega-firmware/src/cmd.c -o /tmp/test_hbs
+          /tmp/test_hbs tests/fixtures/bus-2026-11-18-0558.tsv
 
   esphome:
     name: ESPHome build
@@ -50,7 +54,9 @@ jobs:
           path: |
             ~/.platformio
             build/ci/.esphome
-          key: esphome-${{ hashFiles('Pipfile') }}-${{ hashFiles('components/**') }}
+          key: esphome-${{ hashFiles('Pipfile') }}-${{ hashFiles('components/**', 'atmega-firmware/**') }}
           restore-keys: esphome-${{ hashFiles('Pipfile') }}-
       - name: Compile
         run: esphome compile build/ci/example.yaml
+      - name: ATmega firmware build
+        run: pio run -d atmega-firmware

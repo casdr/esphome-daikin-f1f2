@@ -82,6 +82,9 @@ and v0.9.58), and does the bus I/O. The ESP8266 runs ESPHome with this component
 of the stock P1P2MQTT bridge firmware. See [docs/hardware.md](docs/hardware.md) for the
 pins, the first install and how to go back to the stock firmware.
 
+[`atmega-firmware/`](atmega-firmware/) has an experimental replacement for P1P2Monitor, written from scratch
+with the same serial line protocol. You don't need it; the stock firmware works.
+
 ## Installation
 
 Start from [example.yaml](example.yaml), a complete config for a bridge with two groups.
@@ -282,8 +285,9 @@ we can work out the rest together in the issue.
   are licensed CC BY-NC-ND 4.0 and are not part of this repository; download the firmware
   images from that project.
 
-The component and tools are written from scratch, from the documented P1P2Monitor serial
-line format and the protocol notes in this repository. They contain no P1P2MQTT code.
+The component, the tools and the ATmega firmware in `atmega-firmware/` are written from scratch, from
+the documented P1P2Monitor serial line format and the protocol notes in this repository. They
+contain no P1P2MQTT code.
 
 Claude, Anthropic's AI assistant, was used to assist during the creation of the component,
 the tools and the documentation.

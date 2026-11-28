@@ -19,4 +19,6 @@ captures/*.tsv.gz
 # Local CI build (tests/local_example.py)
 build/
 
-firmware/
+# ATmega firmware: build output, and the stock firmware you read back before flashing
+atmega-firmware/.pio/
+atmega-firmware/backup/
