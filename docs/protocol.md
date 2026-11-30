@@ -529,6 +529,23 @@ Then per master:
 - `A4 0A aa 14 14 | 40 08 … 80` (26 B);
 - `A5 … | 40 00 … 00 00 02`, with payload[13] = `02` and payload[10] = `00`.
 
+[esp32homekitdaikin](https://esp32homekitdaikin.sdjoint.com/) (an ESP32-S3 bridge on F1F2,
+on a system without a central controller, which emulates the iTM from `0x0A`) describes the
+same start-up as a fixed order, and found that the units need it:
+
+1. global reset, once: `E5 0A FF 14 06 | 50 90 00 FF 00 00` (`90` where the
+   [`E5` poll](#e5-itm-poll) has `80` or `91`);
+2. a probe per group: `BD 0A grp 14 06 | 50 91 00 FF 00 00`, the same 12 B frame as above;
+3. an activation per group: `A5 0A grp 14 1E | 40 00 …` (36 B);
+4. after that, normal control.
+
+On their system, a unit only showed its group in its menu after the bridge had sent this
+sequence and its 9-frame broadcast cycle (one frame every 12 s, `FD` heartbeat every 24 s).
+So `BD` is probably the controller registering each group, and `E5 … 50 90` a bus-wide
+reset of that registration *(hyp)*. On a bus with an iTM none of this is needed, or wise: the
+iTM does it itself, and a second sender from `0x0A` gives the duplicate-address error. We have
+not seen `E5 … 50 90` in our logs; it would only come when the iTM restarts.
+
 ### `A9`: outdoor unit to each unit
 
 `A9 00 nn …`, `nn` = [B1 index](#b1-index--diii-address), ACKed.
@@ -569,7 +586,8 @@ unit (most units), `1x` = an active state step for the units concerned *(hyp)*.
 `E5 0A FF 14 06 | 50 80 00 FF 00 00` every 5 min from the iTM *(hyp: iTM
 heartbeat/status)*. Once an hour, at hh:10:40, payload[1] is `91` (normally `80`), and
 every unit answers with its `F5` page `91` frame. So `E5` is probably a poll request
-with the page number in payload[1] *(hyp)*.
+with the page number in payload[1] *(hyp)*. With `90` it is a global reset at controller
+start-up, according to [esp32homekitdaikin](#a4-and-bd-itm-start-up).
 
 ## Controlling units
 
@@ -878,6 +896,7 @@ Examples for unit 0:
 - `F5` byte 19 `81` on the 2-xx units (not seen in the week of 2026-11-23).
 - `E9` page `6A` sub-state `0F` (module 3, end of a defrost) and `06` at a cold start.
 - `A5` payload[3] (which setpoint applies?), payload[10] and payload[13].
-- `A4` and `BD` frames.
+- `A4` frames, and whether `BD` really is group registration (see [`A4` and `BD`](#a4-and-bd-itm-start-up)):
+  log an iTM restart from the start to see `E5 … 50 90` and the order.
 - Outlet pairs: the value for blocking a single outlet, whether member units apply
   the setting, and what P1P2 value `0` means.
