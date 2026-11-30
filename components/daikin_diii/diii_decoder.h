@@ -3,6 +3,7 @@
 // can be unit-tested on the host. Field layout: see docs/protocol.md.
 
 #include <cmath>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -41,6 +42,11 @@ static const size_t POWER = 6;
 static const size_t MODE = 7;
 static const size_t SETPOINT = 13;         // whole degrees
 static const size_t SETPOINT_TENTHS = 14;  // 0-9 tenths of a degree (iTM 0.1 steps, 2026-11-28)
+// Malfunction (seen once: Daikin U5 after a remote was reconnected, 2026-11-30, the iTM
+// showed the same code for the same 8.5 minutes): byte 9 = 01 while a fault is active,
+// byte 10 = the code (95 = U5), byte 12 the unit's position in its group (hyp).
+static const size_t MALFUNCTION = 9;
+static const size_t MALFUNCTION_CODE = 10;
 static const size_t ROLE = 18;      // 0x12 group master, 0x10 member
 static const size_t STATUS = 19;    // status bits
 }  // namespace f5_change
@@ -227,6 +233,8 @@ class DecoderSink {
   virtual void on_unit_airflow(uint8_t /*addr*/, uint8_t /*direction*/) {}
   // B1 46B @17: the setpoint in whole degrees. A sink that keeps the setpoint merges
   // it with merge_whole_setpoint() so it doesn't drop the tenths from F5 31B.
+  // F5 31B @9/@10: a malfunction is active and its code (malfunction_code_text() makes "U5")
+  virtual void on_unit_malfunction(uint8_t /*addr*/, bool /*active*/, uint8_t /*code*/) {}
   virtual void on_unit_setpoint_whole(uint8_t addr, uint8_t whole) {
     this->on_unit_value(addr, UnitField::SETPOINT, (float) whole);
   }
@@ -237,6 +245,19 @@ class DecoderSink {
 inline float merge_whole_setpoint(float current, uint8_t whole) {
   if (current == current && (int) (current + 0.001f) == (int) whole) return current;  // current == current: not NaN
   return (float) whole;
+}
+
+// Daikin malfunction code from F5 31B byte 10, e.g. 0x95 -> "U5". High nibble = the letter,
+// low nibble = the digit. Only U5 (0x95) has been seen; the letter order A C E F H J L P U
+// (1-9) is a hypothesis that puts U at 9. Anything else is written as hex, e.g. "0xB3".
+inline void malfunction_code_text(uint8_t code, char *out, size_t size) {
+  static const char LETTERS[] = "?ACEFHJLPU";  // index = high nibble
+  const uint8_t letter = code >> 4, digit = code & 0x0F;
+  if (letter >= 1 && letter <= 9 && digit <= 9) {
+    snprintf(out, size, "%c%u", LETTERS[letter], (unsigned) digit);
+  } else {
+    snprintf(out, size, "0x%02X", (unsigned) code);
+  }
 }
 
 // F5 31B setpoint in degrees, or NaN when out of range
@@ -377,6 +398,7 @@ inline void decode_frame(const uint8_t *frame, size_t length, const uint8_t *b1_
       if (setpoint == setpoint) sink.on_unit_value(src, UnitField::SETPOINT, setpoint);
       sink.on_unit_status(src, frame[f5_change::STATUS]);
       sink.on_unit_role(src, (frame[f5_change::ROLE] & 0x02) != 0);
+      sink.on_unit_malfunction(src, frame[f5_change::MALFUNCTION] != 0, frame[f5_change::MALFUNCTION_CODE]);
     }
   } else if (cmd == 0xB1 && length == b1_unit::LENGTH) {
     uint8_t addr = b1_to_diii[src];

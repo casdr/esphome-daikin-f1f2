@@ -31,6 +31,7 @@ Per indoor unit:
 | **Temperature** | Return air at the unit. |
 | **Power**, **Mode** | As the unit reports them. |
 | **Heat demand** | The unit's own thermostat asks for heat (status bit `0x20`). |
+| **Malfunction**, **Malfunction code** | The unit reports a fault, with its Daikin code (e.g. `U5`). |
 | **Outlets 1+3**, **Outlets 2+4** (selects) | Per-outlet flap setting of 4-way cassettes, by pair of opposite outlets: *Normal* or *Fixed (0)*. Write-only (see [limitations](#known-limitations)). |
 
 For the system:
@@ -127,7 +128,7 @@ packages:
 | --- | --- |
 | `bridge.yaml` | The bridge hardware, the bus, the system-wide entities, the switches and the research actions. Once. |
 | `group-master.yaml` | The unit with the wired remote, or a unit on its own: climate, airflow, setpoint, fan, the unit's own sensors. |
-| `unit.yaml` | A member of a group: temperature, power, mode, heat demand. |
+| `unit.yaml` | A member of a group: temperature, power, mode, heat demand, malfunction. |
 | `remote-sensors.yaml` | Remote and pipe temperatures of a group master. Needs its `b1_index`. |
 | `outlets.yaml` | The two outlet selects of a 4-way cassette. |
 | `hydrobox.yaml` | A hydrobox: temperature, power, heat demand. |
@@ -211,7 +212,8 @@ F1F2 bus ── ATmega (P1P2Monitor) ──UART 250000── ESP8266 (ESPHome, d
   F1F2, so the select shows what this bridge last sent, and a change on the wired remote
   isn't seen. Only pairs of opposite outlets can be set, only to *Normal* or *Fixed (0)*,
   and only the effect on a group master has been confirmed.
-- Malfunction codes are not decoded yet: no unit has been in fault while logging.
+- Malfunction codes: only U5 has been seen on the bus. Other codes show as the letter-digit
+  reading of the byte, which is a hypothesis, or as hex.
 - The hydrobox's water setpoint can't be set, and *cool* hasn't been tried on a hydrobox.
   The hydrobox doesn't report its mode, so the climate shows *heat* while it's on until
   this bridge sends *cool*.

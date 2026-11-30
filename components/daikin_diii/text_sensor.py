@@ -6,7 +6,8 @@ from . import CONF_DAIKIN_DIII_ID, CONF_UNIT, DaikinDIII
 
 DEPENDENCIES = ["daikin_diii"]
 
-UNIT_TEXT = {"mode": 0, "fan": 1}
+# malfunction_code: the Daikin code ("U5") while a fault is active, "none" otherwise
+UNIT_TEXT = {"mode": 0, "fan": 1, "malfunction_code": 2}
 SYSTEM_TEXT = {"clock": 0, "last_write": 1}
 
 

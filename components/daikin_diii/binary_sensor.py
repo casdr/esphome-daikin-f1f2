@@ -1,13 +1,20 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import binary_sensor
-from esphome.const import DEVICE_CLASS_CONNECTIVITY, DEVICE_CLASS_HEAT, DEVICE_CLASS_POWER, DEVICE_CLASS_RUNNING
+from esphome.const import (
+    DEVICE_CLASS_CONNECTIVITY,
+    DEVICE_CLASS_HEAT,
+    DEVICE_CLASS_POWER,
+    DEVICE_CLASS_PROBLEM,
+    DEVICE_CLASS_RUNNING,
+)
 
 from . import CONF_DAIKIN_DIII_ID, CONF_UNIT, DaikinDIII
 
 DEPENDENCIES = ["daikin_diii"]
 
-UNIT_BINARY = {"power": (0, DEVICE_CLASS_POWER), "heating_active": (1, DEVICE_CLASS_HEAT)}
+# malfunction: F5 31B byte 9 (a fault is active), its code is the malfunction_code text sensor
+UNIT_BINARY = {"power": (0, DEVICE_CLASS_POWER), "heating_active": (1, DEVICE_CLASS_HEAT), "malfunction": (2, DEVICE_CLASS_PROBLEM)}
 # defrost: module 1 leaves normal operation while the compressor runs (E9 pages 65 + 6A);
 # oil_return: an outdoor module in sub-state 07 (until v0.3.x this was the defrost sensor)
 SYSTEM_BINARY = {"compressor_running": (0, DEVICE_CLASS_RUNNING), "raw_mqtt_connected": (1, DEVICE_CLASS_CONNECTIVITY),

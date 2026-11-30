@@ -36,6 +36,9 @@ binary_sensor:
     heating_active:
       name: Heat demand
       device_id: dev_${id}
+    malfunction:
+      name: Malfunction
+      device_id: dev_${id}
 
 text_sensor:
   - platform: daikin_diii
@@ -43,3 +46,7 @@ text_sensor:
     mode:
       name: Mode
       device_id: dev_${id}
+    malfunction_code:
+      name: Malfunction code
+      device_id: dev_${id}
+      entity_category: diagnostic

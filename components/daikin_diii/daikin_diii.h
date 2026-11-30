@@ -39,8 +39,8 @@ using ::diii::DecoderSink;
 using ::diii::SystemField;
 using ::diii::UnitField;
 
-enum class UnitBinary : uint8_t { POWER = 0, HEATING = 1, COUNT };
-enum class UnitText : uint8_t { MODE = 0, FAN = 1, COUNT };
+enum class UnitBinary : uint8_t { POWER = 0, HEATING = 1, MALFUNCTION = 2, COUNT };
+enum class UnitText : uint8_t { MODE = 0, FAN = 1, MALFUNCTION_CODE = 2, COUNT };
 enum class SystemBinary : uint8_t { COMPRESSOR = 0, RAW_MQTT = 1, DEFROST = 2, OIL_RETURN = 3, COUNT };
 enum class DiagSensor : uint8_t { FRAMES_OK = 0, FRAMES_ERR = 1, WRITE_QUEUE = 2, WRITES_LOST = 3, COUNT };
 // per group master: setting commands seen on the bus (any source), write budget left
@@ -189,6 +189,7 @@ class DaikinDIII : public Component, public uart::UARTDevice, public DecoderSink
   void on_unit_mode(uint8_t addr, uint8_t mode) override;
   void on_unit_fan(uint8_t addr, uint8_t speed) override;
   void on_unit_status(uint8_t addr, uint8_t bits) override;
+  void on_unit_malfunction(uint8_t addr, bool active, uint8_t code) override;
   void on_system_value(SystemField field, float value) override;
   void on_compressor(uint8_t state) override;
   void on_clock(uint8_t hour, uint8_t minute) override;

@@ -90,6 +90,7 @@ class State:
                 u["setpoint"] = b[13] + (b[14] / 10 if b[14] <= 9 else 0.0)
                 u["status"] = b[19]  # (hyp) status bits, 0x20 = heating demand
                 u["master"] = bool(b[18] & 0x02)  # group master 0x12, member 0x10
+                u["malfunction"] = b[10] if b[9] else 0  # (hyp) byte 9 = 01 while active, byte 10 = code (95 = U5)
         elif cmd == 0xB1 and len(b) == 46 and src in B1_TO_DIII:
             u = self.units[B1_TO_DIII[src]]
             # whole degrees only (byte 18 holds flags): keep the tenths from F5 31 B

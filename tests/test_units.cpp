@@ -392,6 +392,40 @@ static void test_outlet_pair() {
 // Operation command 40: the builder makes the iTM's own frames (source 0x0A,
 // with checksum) for an indoor unit and for the hydrobox (35 bytes, seen
 // 2026-11-16: heat + on at 05:08:28, off at 21:07:02).
+static void test_malfunction() {
+  // U5 on group 1-04 after its remote was reconnected (2026-11-30); the iTM showed U5 too
+  char text[8];
+  malfunction_code_text(0x95, text, sizeof(text));
+  CHECK(strcmp(text, "U5") == 0);
+  malfunction_code_text(0x13, text, sizeof(text));
+  CHECK(strcmp(text, "A3") == 0);
+  malfunction_code_text(0xB3, text, sizeof(text));  // outside the hypothesis: hex
+  CHECK(strcmp(text, "0xB3") == 0);
+  malfunction_code_text(0x9A, text, sizeof(text));
+  CHECK(strcmp(text, "0x9A") == 0);
+
+  struct Sink : DecoderSink {
+    int active = -1, code = -1;
+    void on_unit_malfunction(uint8_t, bool a, uint8_t c) override { active = a, code = c; }
+    void on_unit_value(uint8_t, UnitField, float) override {}
+    void on_unit_power(uint8_t, bool) override {}
+    void on_unit_mode(uint8_t, uint8_t) override {}
+    void on_unit_fan(uint8_t, uint8_t) override {}
+    void on_unit_status(uint8_t, uint8_t) override {}
+    void on_system_value(SystemField, float) override {}
+    void on_compressor(uint8_t) override {}
+    void on_clock(uint8_t, uint8_t) override {}
+  } sink;
+  uint8_t b1_to_diii[256];
+  for (auto &entry : b1_to_diii) entry = 0xFF;
+  auto fault = hex("F504FF1C19800161010195000015000000001202000400040080000000009E");
+  decode_frame(fault.data(), fault.size(), b1_to_diii, sink);
+  CHECK(sink.active == 1 && sink.code == 0x95);
+  auto ok = hex("F507FF1C19800061010000000016050000001202000402000080000000002E");
+  decode_frame(ok.data(), ok.size(), b1_to_diii, sink);
+  CHECK(sink.active == 0);
+}
+
 static void test_setpoint_tenths() {
   // F5 31B byte 13 whole degrees, byte 14 tenths (iTM at 22.3 and 22.5, 2026-11-28)
   CHECK(f5_setpoint(22, 3) == 22.3f);
@@ -718,6 +752,7 @@ int main() {
   test_decoder_known_values();
   test_airflow();
   test_outlet_pair();
+  test_malfunction();
   test_setpoint_tenths();
   test_operation();
   test_group_action();

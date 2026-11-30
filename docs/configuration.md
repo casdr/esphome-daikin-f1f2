@@ -129,8 +129,8 @@ indoor unit; without it they're system-wide.
 | `sensor` | `setting_commands` | Setting commands to this address seen on the bus since boot, from any controller. |
 | `sensor` | `write_budget` | Commands this bridge may still send to the group now. |
 | `sensor` | `demand_step` | Hydrobox: 0 without heat demand, 1-15 with *(hypothesis)*. |
-| `binary_sensor` | `power`, `heating_active` | `heating_active` is the unit's heat demand (status bit `0x20`). |
-| `text_sensor` | `mode`, `fan` | |
+| `binary_sensor` | `power`, `heating_active`, `malfunction` | `heating_active` is the unit's heat demand (status bit `0x20`). `malfunction` is on while the unit reports a fault (`F5` 31 B byte 9). |
+| `text_sensor` | `mode`, `fan`, `malfunction_code` | `malfunction_code` is the Daikin code while a fault is active (`U5`), else `none`. Only U5 has been seen; see docs/protocol.md. |
 | `select` | | Airflow direction, on a group master. |
 | `select` | `type: outlet_pair`, `pair: "1+3"` or `"2+4"` | Per-outlet flap setting of a cassette, on any unit. Write-only. |
 

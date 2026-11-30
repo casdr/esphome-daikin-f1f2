@@ -270,6 +270,9 @@ F5 aa FF 1C 19 | 80 01 62 02 00 00 00 00 16 00 00 00 00 12 05 00 04 02 04 00 80 
 | 6 | power: `00` off, `01` on | confirmed | `f5_change::POWER` |
 | 7 | operating mode, see [mode codes](#mode-codes) | confirmed | `f5_change::MODE` |
 | 8 | `00` fan, `01` heat, `02` cool (same as `A5` payload[3]) | *(hyp for fan)* | |
+| 9 | `01` while a malfunction is active, else `00` | seen once (U5, see below) | `f5_change::MALFUNCTION` |
+| 10 | malfunction code, `95` = U5 | seen once | `f5_change::MALFUNCTION_CODE` |
+| 12 | `00`, and during the U5 fault the unit's position in its group: `00` master, `01`–`03` members *(hyp)* | seen once | |
 | 13 | setpoint, whole °C | confirmed | `f5_change::SETPOINT` |
 | 14 | setpoint tenths, `0`-`9` (`16 05` = 22.5, `16 03` = 22.3) | confirmed with the iTM, 2026-11-28 | `f5_change::SETPOINT_TENTHS` |
 | 17 | `00` → `02` on power-on | | |
@@ -870,9 +873,34 @@ Examples for unit 0:
 - Stock P1P2MQTT (F-series model 10) cannot write it: it only writes packet `0x38`
   from its own auxiliary-controller slot (`F0`).
 
+## Malfunction codes
+
+On 2026-11-30 the wired remote of group 1-04 (units 1-03 to 1-06) was disconnected and
+reconnected. From 16:26:08 to 16:34:38 every unit of the group sent `F5` 31 B frames with
+byte 9 = `01` and byte 10 = `95`, and the iTM showed malfunction **U5** (no communication
+between remote and indoor unit) for the same units, from 16:26:30 to 16:35:00. Then both went
+back to `00 00` and no fault.
+
+```
+F5 04 FF 1C 19 | 80 01 61 01 01 95 00 00 15 00 …   1-04 (master), byte 12 = 00
+F5 05 FF 1C 19 | 80 01 61 01 01 95 00 01 15 00 …   1-05, byte 12 = 01
+```
+
+- Byte 9 is `01` while a fault is active.
+- Byte 10 is the code. `95` reads as U5 if the high nibble is the letter and the low nibble the
+  digit, with Daikin's code letters numbered A C E F H J L P U = 1–9 *(hyp: one sample, U = 9)*.
+  The component shows the code that way and anything outside it as hex (`0xB3`).
+- Byte 12 was `01`–`03` on the three members and `00` on the master during the fault only
+  *(hyp: position in the group)*.
+- The master's `B1` 34 B frame carried `95` too (byte 20), with byte 13 = `44`.
+
+The component exposes this per unit as *Malfunction* (problem) and *Malfunction code*.
+
 ## Open questions
 
-- Malfunction/error codes: not yet found on the bus.
+- Malfunction codes other than U5: is the letter order A C E F H J L P U (1-9) right, and how
+  are second characters other than a digit coded (UA, AJ, …)? See [Malfunction codes](#malfunction-codes).
+- `B1` 34 B byte 13 (`44` during the U5 fault).
 - Auto and dry: the `F5` codes `63`/`67` and the `A5` code `17` for dry are not
   confirmed. Cooling with the compressor actually running is not examined.
 - Other iTM functions (remote-controller prohibition, setback, filter reset) and

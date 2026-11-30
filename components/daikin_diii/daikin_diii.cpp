@@ -633,6 +633,24 @@ void DaikinDIII::on_unit_status(uint8_t addr, uint8_t bits) {
   }
 }
 
+void DaikinDIII::on_unit_malfunction(uint8_t addr, bool active, uint8_t code) {
+  Unit *unit = this->find_unit_(addr);
+  if (unit == nullptr) return;
+#ifdef USE_BINARY_SENSOR
+  auto *problem = unit->binary[(int) UnitBinary::MALFUNCTION];
+  if (problem != nullptr && (!problem->has_state() || problem->state != active)) problem->publish_state(active);
+#endif
+#ifdef USE_TEXT_SENSOR
+  auto *text = unit->text[(int) UnitText::MALFUNCTION_CODE];
+  if (text != nullptr) {
+    char buf[8] = "none";
+    if (active) ::diii::malfunction_code_text(code, buf, sizeof(buf));
+    if (!text->has_state() || text->get_state() != buf) text->publish_state(buf);
+  }
+#endif
+  if (active) ESP_LOGW(TAG, "Unit 0x%02X: malfunction code 0x%02X", addr, code);
+}
+
 int DaikinDIII::group_demand(uint8_t group, bool *fan_running) const {
   int demand = -1;
   bool fan = false;

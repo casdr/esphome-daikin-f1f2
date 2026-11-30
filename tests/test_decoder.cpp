@@ -18,7 +18,7 @@ static const uint8_t B1_MAP[][2] = {{0x01, 0x0C}, {0x02, 0x08}, {0x03, 0x0B}, {0
 struct Unit {
   float v[(int) UnitField::COUNT];
   bool has[(int) UnitField::COUNT] = {};
-  int power = -1, mode = -1, fan = -1, airflow = -1, status = -1, master = -1;
+  int power = -1, mode = -1, fan = -1, airflow = -1, status = -1, master = -1, malfunction = -1;
 };
 
 struct Sink : DecoderSink {
@@ -51,6 +51,7 @@ struct Sink : DecoderSink {
   }
   void on_clock(uint8_t hour, uint8_t minute) override { hh = hour, mm = minute; }
   void on_unit_role(uint8_t addr, bool master) override { units[addr].master = master; }
+  void on_unit_malfunction(uint8_t addr, bool active, uint8_t code) override { units[addr].malfunction = active ? code : 0; }
   void on_outdoor_module(uint8_t state, uint8_t sub_state) override {
     detector.module(state, sub_state);
     defrost = detector.active();
@@ -104,6 +105,7 @@ int main(int argc, char **argv) {
     if (entry.second.airflow >= 0) printf(" airflow=%d", entry.second.airflow);
     if (entry.second.status >= 0) printf(" status=%02X", entry.second.status);
     if (entry.second.master >= 0) printf(" master=%d", entry.second.master);
+    if (entry.second.malfunction >= 0) printf(" malfunction=%02X", entry.second.malfunction);
     printf("\n");
   }
   const char *system_names[] = {"outdoor", "t_evap", "t_cond", "discharge_1", "discharge_2", "current",

@@ -48,6 +48,8 @@ def main() -> None:
             out.append(f"status={unit['status']:02X}")
         if "master" in unit:
             out.append(f"master={int(unit['master'])}")
+        if "malfunction" in unit:
+            out.append(f"malfunction={unit['malfunction']:02X}")
         print(" ".join(out))
     outdoor = state.outdoor
     system_out = ["system"]
