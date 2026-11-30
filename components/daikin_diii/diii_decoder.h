@@ -62,6 +62,7 @@ static const size_t TEMPERATURE = 14;  // 8.8
 // B1 46 B: per-unit data to the outdoor unit, src = B1 index
 namespace b1_unit {
 static const size_t LENGTH = 46;
+// B1 temperatures are 8.8 sign-magnitude; 7F FF means no value (e.g. remote disconnected)
 static const size_t PIPE_A = 13;    // 8.8 (hyp: liquid pipe)
 static const size_t PIPE_B = 15;    // 8.8 (hyp: gas pipe)
 static const size_t SETPOINT = 17;  // whole degrees only, the tenths are dropped; byte 18 holds flags
@@ -276,6 +277,11 @@ inline float sm88(const uint8_t *frame, size_t offset) {
   float magnitude = (float) (raw & 0x7FFF) / 256.0f;
   return (raw & 0x8000) ? -magnitude : magnitude;
 }
+// B1 temperature: sign-magnitude, 0x7FFF (127.996) = no value -> NaN
+inline float b1_temperature(const uint8_t *frame, size_t offset) {
+  if (frame[offset] == 0x7F && frame[offset + 1] == 0xFF) return NAN;
+  return sm88(frame, offset);
+}
 
 // Frame length = 6 + payload length, checksum: sum(bytes[1..]) == 0 mod 256.
 inline bool frame_valid(const uint8_t *frame, size_t length) {
@@ -403,12 +409,12 @@ inline void decode_frame(const uint8_t *frame, size_t length, const uint8_t *b1_
   } else if (cmd == 0xB1 && length == b1_unit::LENGTH) {
     uint8_t addr = b1_to_diii[src];
     if (addr == 0xFF) return;
-    sink.on_unit_value(addr, UnitField::PIPE_A, t88(frame, b1_unit::PIPE_A));
-    sink.on_unit_value(addr, UnitField::PIPE_B, t88(frame, b1_unit::PIPE_B));
+    sink.on_unit_value(addr, UnitField::PIPE_A, b1_temperature(frame, b1_unit::PIPE_A));
+    sink.on_unit_value(addr, UnitField::PIPE_B, b1_temperature(frame, b1_unit::PIPE_B));
     // whole degrees: byte 18 is not a fraction (flags)
     sink.on_unit_setpoint_whole(addr, frame[b1_unit::SETPOINT]);
-    sink.on_unit_value(addr, UnitField::REMOTE, t88(frame, b1_unit::REMOTE));
-    sink.on_unit_value(addr, UnitField::INTAKE, t88(frame, b1_unit::INTAKE));
+    sink.on_unit_value(addr, UnitField::REMOTE, b1_temperature(frame, b1_unit::REMOTE));
+    sink.on_unit_value(addr, UnitField::INTAKE, b1_temperature(frame, b1_unit::INTAKE));
   } else if (cmd == 0xE9) {
     const uint8_t page = frame[header::PAYLOAD];
     const bool class_10 = frame[header::CLASS] == 0x10;

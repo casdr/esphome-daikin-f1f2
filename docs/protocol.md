@@ -97,7 +97,7 @@ bytes (payload[n] = frame byte 5 + n).
 |------|----------|---------|
 | temperature, word | 8.8 fixed point, big endian, °C = value / 256 | `16 00` = 22.0, `0x1179` = 17.47 |
 | temperature, byte | whole °C | `0x16` = 22 |
-| negative values (`E9` frames) | sign-magnitude: top bit = negative, also for the outside air on page `67` | `0x88` = −8 °C, `0x8B46` = −11.27 °C, `0x8266` = −2.40 °C |
+| negative values (`E9` and `B1` frames) | sign-magnitude: top bit = negative, also for the outside air on page `67` and the indoor pipe temperatures | `0x88` = −8 °C, `0x8B46` = −11.27 °C, `0x8266` = −2.40 °C |
 
 Indoor temperatures are unsigned.
 
@@ -355,10 +355,10 @@ The 46-byte frames from indoor units:
 | byte | meaning | confidence / evidence | code |
 |------|---------|-----------------------|------|
 | 11–12 | unknown temperature, 21–24 °C | *(open)* | |
-| 13–14 | pipe temperature A, 8.8 | *(hyp: liquid)*; 19 → 27–41 °C while heating | `b1_unit::PIPE_A` |
-| 15–16 | pipe temperature B, 8.8 | *(hyp: gas)*; 19 → ~42 °C while heating, ≈ Tc | `b1_unit::PIPE_B` |
+| 13–14 | pipe temperature A, 8.8 sign-magnitude | *(hyp: liquid)*; 19 → 27–41 °C while heating; below 0 °C on 16 units on 2026-11-29 | `b1_unit::PIPE_A` |
+| 15–16 | pipe temperature B, 8.8 sign-magnitude | *(hyp: gas)*; 19 → ~42 °C while heating, ≈ Tc; `84 F4` = −4.95 °C (1-07, 2026-11-29) | `b1_unit::PIPE_B` |
 | 17–18 | setpoint: byte 17 whole °C, byte 18 flags (`16 00` = 22). The tenths are dropped: 22.5 shows as `16 00` | follows every setpoint command | `b1_unit::SETPOINT` |
-| 30–31 | remote-controller sensor, 8.8 | for 1-04 equal to P1P2 `Temperature_Room`; units without a remote show a fixed `0x1610` (22.06) | `b1_unit::REMOTE` |
+| 30–31 | remote-controller sensor, 8.8 | for 1-04 equal to P1P2 `Temperature_Room`; units without a remote show a fixed `0x1610` (22.06); `7F FF` = no value, sent by the 4 units of a group while its remote was disconnected (U5, 2026-11-30) | `b1_unit::REMOTE` |
 | 43–44 | return air, 8.8 | equal to the `F5` room temperature | `b1_unit::INTAKE` |
 
 The 34-byte frames from indoor units:

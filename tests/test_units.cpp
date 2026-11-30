@@ -426,6 +426,37 @@ static void test_malfunction() {
   CHECK(sink.active == 0);
 }
 
+static void test_b1_temperatures() {
+  // B1 temperatures are sign-magnitude, 7F FF = no value. Real frames from unit 1-07:
+  // gas pipe 84 F4 = -4.95 (2026-11-29), remote 7F FF while its remote was disconnected (2026-11-30)
+  struct Sink : DecoderSink {
+    float v[(int) UnitField::COUNT] = {};
+    void on_unit_value(uint8_t, UnitField field, float value) override { v[(int) field] = value; }
+    void on_unit_power(uint8_t, bool) override {}
+    void on_unit_mode(uint8_t, uint8_t) override {}
+    void on_unit_fan(uint8_t, uint8_t) override {}
+    void on_unit_status(uint8_t, uint8_t) override {}
+    void on_system_value(SystemField, float) override {}
+    void on_compressor(uint8_t) override {}
+    void on_clock(uint8_t, uint8_t) override {}
+  } sink;
+  uint8_t b1_to_diii[256];
+  for (auto &entry : b1_to_diii) entry = 0xFF;
+  b1_to_diii[0x07] = 0x07;
+  auto cold = hex("B107000828636D67C0180D13F006A484F416000000000000000000000053105F000000000E8300000600001151B7");
+  CHECK(frame_valid(cold.data(), cold.size()));
+  decode_frame(cold.data(), cold.size(), b1_to_diii, sink);
+  CHECK(fabsf(sink.v[(int) UnitField::PIPE_A] - 6.64f) < 0.01f);
+  CHECK(fabsf(sink.v[(int) UnitField::PIPE_B] + 4.95f) < 0.01f);  // was 132.95 before v0.6.1
+  CHECK(fabsf(sink.v[(int) UnitField::REMOTE] - 16.37f) < 0.01f);
+  auto no_remote = hex("B107000828636D67C0180D16E417C417AC150000000000000000000000AB7FFF00000000155E0000060000160246");
+  CHECK(frame_valid(no_remote.data(), no_remote.size()));
+  decode_frame(no_remote.data(), no_remote.size(), b1_to_diii, sink);
+  CHECK(std::isnan(sink.v[(int) UnitField::REMOTE]));  // was 127.996
+  CHECK(fabsf(sink.v[(int) UnitField::PIPE_B] - 23.67f) < 0.01f);
+  CHECK(fabsf(sink.v[(int) UnitField::INTAKE] - 22.01f) < 0.01f);
+}
+
 static void test_setpoint_tenths() {
   // F5 31B byte 13 whole degrees, byte 14 tenths (iTM at 22.3 and 22.5, 2026-11-28)
   CHECK(f5_setpoint(22, 3) == 22.3f);
@@ -753,6 +784,7 @@ int main() {
   test_airflow();
   test_outlet_pair();
   test_malfunction();
+  test_b1_temperatures();
   test_setpoint_tenths();
   test_operation();
   test_group_action();

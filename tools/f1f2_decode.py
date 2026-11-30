@@ -53,6 +53,13 @@ def sm8(b: bytes, o: int) -> float:
     return -((v & 0x7FFF) / 256) if v & 0x8000 else v / 256
 
 
+def b1_temp(b: bytes, o: int) -> float:
+    """B1 temperature: 8.8 sign-magnitude, 7F FF = no value (NaN)."""
+    if b[o:o + 2] == b"\x7f\xff":
+        return float("nan")
+    return sm8(b, o)
+
+
 def checksum_ok(b: bytes) -> bool:
     return len(b) < 2 or sum(b[1:]) & 0xFF == 0
 
@@ -97,10 +104,10 @@ class State:
             known = u.get("setpoint")
             if known is None or int(known + 0.001) != b[17]:
                 u["setpoint"] = float(b[17])
-            u["pipe_a"] = t88(b, 13)    # (hyp) liquid/gas pipe
-            u["pipe_b"] = t88(b, 15)    # (hyp)
-            u["remote"] = t88(b, 30)    # remote-controller sensor (1-04 matches P1P2)
-            u["intake"] = t88(b, 43)    # return air, equals F5 room temperature
+            u["pipe_a"] = b1_temp(b, 13)    # (hyp) liquid/gas pipe
+            u["pipe_b"] = b1_temp(b, 15)    # (hyp)
+            u["remote"] = b1_temp(b, 30)    # remote-controller sensor (1-04 matches P1P2)
+            u["intake"] = b1_temp(b, 43)    # return air, equals F5 room temperature
             u["t11"] = t88(b, 11)       # unknown temperature (hyp)
         elif cmd == 0xE9 and len(b) in (46, 43) and b[3] == 0x10 and b[5] == 0x65:  # 43 B: ERQ (hyp)
             self.outdoor["compressor"] = {0: "off", 1: "start", 2: "on"}.get(b[11], f"0x{b[11]:02X}")

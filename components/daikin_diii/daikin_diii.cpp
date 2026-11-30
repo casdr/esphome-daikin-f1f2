@@ -544,7 +544,11 @@ void DaikinDIII::on_unit_value(uint8_t addr, UnitField field, float value) {
   }
 #ifdef USE_SENSOR
   auto *sensor = unit->sensors[(int) field];
-  if (sensor != nullptr && (!sensor->has_state() || sensor->get_raw_state() != value)) sensor->publish_state(value);
+  if (sensor == nullptr) return;
+  const float previous = sensor->get_raw_state();
+  // NaN != NaN: publish a missing value (unknown in HA) once, not on every frame
+  const bool same = previous == value || (std::isnan(previous) && std::isnan(value));
+  if (!sensor->has_state() || !same) sensor->publish_state(value);
 #endif
 }
 
