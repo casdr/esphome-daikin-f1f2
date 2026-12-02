@@ -415,6 +415,7 @@ Tc and outside air over logs that include about 35 min of compressor running
 | | | | | 22, 24 | 0 → mostly 2–15, at most 0x67/0x7E running | correlates poorly with the compressor speed (r = 0.26) | |
 | | | | | 26 | `02` while running | | |
 | | | | | 32 | compressor speed of the module: 0 off, 20–130 running, continuous | *(hyp)*; ×3 summed over both modules = page `65` bytes 25–26 | `e9_page_e0::COMP_SPEED` |
+| | | | | 36–37 (16-bit) | changes once per defrost, 1–2 min after it starts, and only then; mostly × 0.900 exactly, sometimes up (× 1.1–1.2, once × 1.8 and once × 2.9). Both modules about equal (e.g. 712 and 714). 2,660 → 1,413 on 2026-11-23 (−2.5 °C, defrost every ~55 min), 500–1,460 from 2026-11-27 to 2026-12-02 (defrost every ~130 min) | *(hyp: a learned defrost parameter; not the interval in minutes)*. All 17 changes from 2026-11-29 to 2026-12-02 follow a defrost start; 54 changes in 10 days | |
 | | | | | 38 | 0 → `50` (80) in 94% of running frames, also `1C`, `4F` | not a fan step: nearly constant while running (2026-11-22..28) | |
 | `E0` | 46 | 1C | 60 s | 14–15 | `40 00` or `20 00` idle / `52 02` running | `20 00` on an idle weekend | |
 | | | | | 17–18 (8.8) | outside air | r = 1.00 | |
