@@ -359,7 +359,19 @@ The 46-byte frames from indoor units:
 | 15–16 | pipe temperature B, 8.8 sign-magnitude | *(hyp: gas)*; 19 → ~42 °C while heating, ≈ Tc; `84 F4` = −4.95 °C (1-07, 2026-11-29) | `b1_unit::PIPE_B` |
 | 17–18 | setpoint: byte 17 whole °C, byte 18 flags (`16 00` = 22). The tenths are dropped: 22.5 shows as `16 00` | follows every setpoint command | `b1_unit::SETPOINT` |
 | 30–31 | remote-controller sensor, 8.8 | for 1-04 equal to P1P2 `Temperature_Room`; units without a remote show a fixed `0x1610` (22.06); `7F FF` = no value, sent by the 4 units of a group while its remote was disconnected (U5, 2026-11-30) | `b1_unit::REMOTE` |
-| 43–44 | return air, 8.8 | equal to the `F5` room temperature | `b1_unit::INTAKE` |
+| 43–44 | return air, 8.8 | equal to the `F5` room temperature; the unit's thermostat sensor, see below | `b1_unit::INTAKE` |
+
+The units heat on their own return-air sensor, not on the remote's. Over a week of heating
+(2026-11-24 to 12-02, 16 units, 2,781 heat-demand stops), each unit cleared its heat demand
+(status bit `0x20`) when its return air was 0.1–0.8 °C above the setpoint (median per unit). The
+group's remote read anything from 0.3 °C below to 4.6 °C above the setpoint at those moments. This
+is the setting the units were found in; Daikin units also have a field setting to use the remote's
+sensor. With the unit off the fan stops, and the return-air sensor mostly reads 1–3 °C above the remote
+(still air under the ceiling).
+
+A remote reports to every unit of its group: after the remote of group 1-04 was reconnected
+(2026-11-30), units 1-03, 1-05 and 1-06 send its temperature in bytes 30–31 too, where they sent
+`0x1610` before.
 
 The 34-byte frames from indoor units:
 
@@ -397,7 +409,7 @@ Tc and outside air over logs that include about 35 min of compressor running
 | `65` | | | | 17–18 (8.8, sign-magnitude) | Tc, condensing temperature (high pressure) | ≈ outdoor when idle, up to 42 °C; = indoor gas pipes. Idle at −4 °C outside it went to `80 30` = −0.19 °C (2026-11-22) | `e9_page_65::T_COND` |
 | `65` | | | | 25–26 (16-bit) | compressor speed, total of both modules: 0 idle, 64–756 running; = 3 × (`E0`/02 byte 32 + `E0`/03 byte 32), r = 0.98 | unit unknown, see below | `e9_page_65::COMP_SPEED_TOTAL` |
 | `65` | | | | 27 | outside air, whole °C, second value | r = 0.91; above page `67` by 1.9 °C idle and 1.1 °C running (2026-11-22..28), see below | |
-| `65` | | | | 35–36 (16-bit) | `00 02` idle, up to `01 98` (40.8 A) running | *(hyp: compressor current in 0.1 A, see below)*; r = 0.94 with the compressor speed | `e9_page_65::CURRENT` |
+| `65` | | | | 35–36 (16-bit) | `00 02` idle, up to `01 98` (40.8 A) running | *(hyp: compressor current in 0.1 A, see below)*; r = 0.94 with the compressor speed; follows the outdoor unit's power draw on a power meter, r = 0.95 | `e9_page_65::CURRENT` |
 | `65` | | | | 37 | `26`–`36`, `22` after an idle weekend | not an idle/running flag as first thought: it changes slowly and follows `E0`/12 byte 18 (r = 0.77) and the discharge temperature (r = 0.75) *(hyp: a temperature in whole °C, 34 after a weekend off, 38 idle on working days, up to 54 running)* | |
 | `67` | 44 | 10 | 20 s | 21–22 (8.8, sign-magnitude) | outside air | r = 1.00; matched a local weather report and a car thermometer within 1 °C. Below 0 °C (night of 2026-11-20) it crossed zero smoothly as sign-magnitude, e.g. `00 22` → `80 02` → `80 36` = 0.13 → −0.01 → −0.21 °C; it read −7 °C while the compressor ran in heating at about −1 °C, so it is not reliable during a heating run in cold weather | `e9_page_67::OUTDOOR` |
 | `67` | | | | 41–42 (8.8) | Tc (copy of `65` byte 17) | r = 1.00 | |
@@ -454,6 +466,16 @@ idle on both systems, as 0.2 A would be. On the test system the current is the 1
 in bytes 35–36: byte 36 alone wraps above 25.5 A and follows the speed only loosely
 (r = 0.55), the 16-bit value follows it closely (r = 0.94) and reaches 40.8 A, with 37.1 A
 when both modules run at their highest speed.
+
+A three-phase power meter on the supply of the test system's building (2026-11-21 to 12-02) shows
+that the value follows the outdoor unit's power draw. Over 738 ten-minute means at night and at
+weekends, when the rest of the building draws a steady load, the meter's power rises 539 W per
+ampere of this value (r = 0.95). Over 1,280 steps of 3 A or more between two 20-second frames,
+each phase rises 0.71–0.80 A per ampere (r ≈ 0.64; the building's other loads add noise). So it
+is current-like and proportional to the unit's input, but not the phase current one to one *(hyp:
+the compressor's own current, behind the inverter)*. An estimate of the unit's power as
+3 × 230 V × value × 0.85 (587 W per ampere) is about 9% above the night fit; steps at compressor
+starts gave 595 W per ampere.
 
 The ERQ's page `65` is 43 bytes. In its idle frames byte 11 is `00`, bytes 15–16 and 17–18
 read 16.9 → 16.6 °C and 18.6 → 17.2 °C over seven minutes in the evening (Te and Tc near
