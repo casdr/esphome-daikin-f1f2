@@ -247,7 +247,7 @@ F5 00 FF 1C 11 | 82 61 01 00 00 00 00 00 00 13 1A 37 00 00 80 02 00 | 0A
 | 11 | [status bits](#status-bits) | confirmed | `f5_status::STATUS` |
 | 14–15 | room (return-air) temperature, 8.8 | within ±0.2 °C of the iTM for all units (the iTM rounds down to 0.1) | `f5_status::ROOM` |
 | 16 | high nibble = fan speed, low nibble = airflow direction, see [fan and airflow codes](#fan-and-airflow-codes) | confirmed with iTM commands | `f5_status::FAN_AIRFLOW` |
-| 19 | `80` normally; `81` for a few minutes on 2-00 and 2-01 only: during the low-capacity step of `E9` page `6A` sub-state `07` (16 and 18/11), and on 17/11 also 14 times without it | *(hyp: a step on the second line, 2-xx)* | |
+| 19 | `80` normally; `81` on every unit (and the hydrobox) at the same moment while the compressor runs near full speed, see below | `81` follows page `65` compressor speed, 3–28 December 2026 | |
 | 20 | `02` while the unit is off; `0x30–0xA5` while it runs, changing about once a minute. Not a counter | *(hyp: expansion valve opening or capacity request)* | |
 
 - The room temperature changes about every 30 s.
@@ -256,6 +256,24 @@ F5 00 FF 1C 11 | 82 61 01 00 00 00 00 00 00 13 1A 37 00 00 80 02 00 | 0A
 - Example values on the test system (byte 16 low nibble): swing on 1-00..02,
   1-08/09/11 and 1-13..15; position 4 on 1-03..06; position 0 on 1-07, 1-12 and 2-01.
   Units that always report `0` might have no adjustable flaps (ducted) *(open)*.
+- Byte 19 is a system-wide flag. From 3 to 28 December 2026 all 16 indoor units and the
+  hydrobox switched to `81` together, 77 times, for 1–11 minutes (median 3 minutes). The
+  share of 1-01's frames with `81`, by page `65` compressor speed:
+
+  | speed | share with `81` |
+  |-------|-----------------|
+  | below 400 | 14 of 36,000 frames |
+  | 400–499 | 11% |
+  | 500–599 | 52% |
+  | 600–699 | 82% |
+  | 700 and up | 100% |
+
+  During the runs the median speed was 638 against 211 otherwise, Te −4.5 °C against
+  +2.4 °C and the current 30.8 A against 12.0 A. It also comes during the oil return, which
+  runs the compressor fast. Earlier logs (November 2026) only showed it on 2-00 and 2-01,
+  during short low-capacity steps; that was too little data to see the pattern. What the
+  indoor units do with the flag is open *(hyp: capacity limit or expansion-valve request at
+  high load)*.
 
 #### `F5` 31 B: indoor status on change
 
@@ -269,7 +287,7 @@ F5 aa FF 1C 19 | 80 01 62 02 00 00 00 00 16 00 00 00 00 12 05 00 04 02 04 00 80 
 |------|---------|------------|------|
 | 6 | power: `00` off, `01` on | confirmed | `f5_change::POWER` |
 | 7 | operating mode, see [mode codes](#mode-codes) | confirmed | `f5_change::MODE` |
-| 8 | `00` fan, `01` heat, `02` cool (same as `A5` payload[3]) | *(hyp for fan)* | |
+| 8 | `00` fan, `01` heat, `02` cool (same as `A5` payload[3]) | confirmed; fan seen on 1-03..06 on 2026-12-21 (mode `60`, byte 8 `00`) | |
 | 9 | `01` while a malfunction is active, else `00` | seen once (U5, see below) | `f5_change::MALFUNCTION` |
 | 10 | malfunction code, `95` = U5 | seen once | `f5_change::MALFUNCTION_CODE` |
 | 12 | `00`, and during the U5 fault the unit's position in its group: `00` master, `01`–`03` members *(hyp)* | seen once | |
@@ -291,7 +309,7 @@ The hydrobox sends no 31 B frame, so its power state comes from status bit `0x01
 | 9 | `00` without heat demand; counts `01` → `0F` and back while it has demand, about one step per minute | *(hyp: requested capacity step)* | `f5_hydrobox::DEMAND_STEP` |
 | 11 | [status bits](#status-bits) | confirmed during a start-up: `01` → `21` → `23` → `03` → `01` | `f5_hydrobox::STATUS` |
 | 14–15 | hydrobox temperature (water?), 8.8 | 23.66 against 23.7 on the iTM | `f5_hydrobox::TEMPERATURE` |
-| 19 | `80` normally, `81` as on the indoor units 2-xx (byte 19 of the 23 B frame) | | |
+| 19 | `80` normally, `81` together with the indoor units (byte 19 of the 23 B frame) | 278 frames, 3–28 December 2026 | |
 
 The 37 B hydrobox frame changes between off and heating. Byte 6 is power (`00`/`01`),
 within 2 s of a command. Byte 7 has always been `01` *(hyp: the mode, 1 = heat)*.
@@ -322,7 +340,8 @@ requested by the iTM at start-up)*.
 | `0x01` | unit on | confirmed |
 | `0x02` | outdoor unit / compressor running. System-wide: it is set on units that are off too | confirmed |
 | `0x04` | indoor fan running | confirmed |
-| `0x20` | heat demand (thermo on) | confirmed |
+| `0x08` | only together with `0x20` in heating, see below | *(hyp: high demand)* |
+| `0x20` | thermo on: the unit asks for heat, or for cooling in cool mode | confirmed in heat and cool |
 
 Common values:
 
@@ -331,11 +350,24 @@ Common values:
 | `00` | off |
 | `02` | off, outdoor unit running |
 | `01` | on, no demand, outdoor unit idle |
-| `05` | on, cool, no compressor (also fan only) |
-| `03` / `07` | on, fan only |
-| `21` | on, heat, just started |
-| `23` | on, heat, outdoor running |
-| `25` / `27` | on, heat, fan running |
+| `05` | on, fan running, no compressor (cool or fan only) |
+| `03` / `07` | on, no demand (thermo off), outdoor running, fan off / on |
+| `21` | on, demand, just started |
+| `23` | on, demand, outdoor running |
+| `25` | on, demand, fan running, compressor stopped (also in cool) |
+| `27` | on, demand, fan running, outdoor running (heat or cool) |
+| `2F` | as `27`, plus `0x08` |
+
+In cool mode bit `0x20` works as in heat. From 18 to 21 December 2026 group 1-13..15
+was in cool, and 1-14 reported `27` for hours while its liquid pipe sat at Te + 2.5 °C
+(see [`B1`](#b1-per-unit-data-to-the-outdoor-unit)), then `07` when it stopped cooling.
+The component's *Heat demand* sensor therefore also turns on for cooling demand.
+
+Bit `0x08` came in 17,000 frames from 3 to 28 December 2026, all as `2F` in heat mode, mostly
+on 1-05 (7,100), 1-06, 1-12 and 1-03. With it the room was further below the setpoint
+(median −0.97 °C, quartiles −1.52 / −0.46) than with `27` alone (median −0.29 °C, quartiles
+−0.65 / +0.07), and the gas pipe was hotter (42.3 against 38.0 °C). The ranges overlap, so
+it isn't a simple threshold on the room temperature.
 
 Bit `0x02` matches P1P2 `System_Status` bit 1 (130 = `0x82`; 128 without it). It
 stays set on every unit while the compressor runs on after the last demand, so it
@@ -354,9 +386,9 @@ The 46-byte frames from indoor units:
 
 | byte | meaning | confidence / evidence | code |
 |------|---------|-----------------------|------|
-| 11–12 | unknown temperature, 21–24 °C | *(open)* | |
-| 13–14 | pipe temperature A, 8.8 sign-magnitude | *(hyp: liquid)*; 19 → 27–41 °C while heating; below 0 °C on 16 units on 2026-11-29 | `b1_unit::PIPE_A` |
-| 15–16 | pipe temperature B, 8.8 sign-magnitude | *(hyp: gas)*; 19 → ~42 °C while heating, ≈ Tc; `84 F4` = −4.95 °C (1-07, 2026-11-29) | `b1_unit::PIPE_B` |
+| 11–12 | unknown temperature, mostly 21–24 °C (15–32 °C in December 2026) | *(open)*; tracks the return air (r = 0.5–0.94 per unit) at 1.5 °C (on, thermo off) to 3.5 °C (off) above it; not a pipe temperature | |
+| 13–14 | liquid pipe temperature, 8.8 sign-magnitude | confirmed in heat and cool, see below; 19 → 27–41 °C while heating; below 0 °C on 16 units on 2026-11-29 | `b1_unit::PIPE_A` |
+| 15–16 | gas pipe temperature, 8.8 sign-magnitude | confirmed in heat and cool, see below; 19 → ~42 °C while heating, ≈ Tc; `84 F4` = −4.95 °C (1-07, 2026-11-29) | `b1_unit::PIPE_B` |
 | 17–18 | setpoint: byte 17 whole °C, byte 18 flags (`16 00` = 22). The tenths are dropped: 22.5 shows as `16 00` | follows every setpoint command | `b1_unit::SETPOINT` |
 | 30–31 | remote-controller sensor, 8.8 | for 1-04 equal to P1P2 `Temperature_Room`; units without a remote show a fixed `0x1610` (22.06); `7F FF` = no value, sent by the 4 units of a group while its remote was disconnected (U5, 2026-11-30) | `b1_unit::REMOTE` |
 | 43–44 | return air, 8.8 | equal to the `F5` room temperature; the unit's thermostat sensor, see below | `b1_unit::INTAKE` |
@@ -372,6 +404,21 @@ sensor. With the unit off the fan stops, and the return-air sensor mostly reads 
 A remote reports to every unit of its group: after the remote of group 1-04 was reconnected
 (2026-11-30), units 1-03, 1-05 and 1-06 send its temperature in bytes 30–31 too, where they sent
 `0x1610` before.
+
+Bytes 13–14 are the liquid pipe and bytes 15–16 the gas pipe. Groups were switched to cool at
+their remotes seven times in December 2026 while the rest of the building heated (the REYQ is
+heat recovery), which gave both directions. Medians against Tc and Te from page `65`:
+
+| | liquid (13–14) | gas (15–16) | n |
+|---|---|---|---|
+| heat, thermo on, Tc > 30 °C | Tc − 6.5 °C | Tc + 1.4 °C | 77,057 |
+| cool, thermo on (1-14, two runs 18–23 December) | Te + 2.2 / 2.5 °C | Te + 8.0 / 7.4 °C | 349 |
+
+In heating the gas pipe is the only one that can sit above Tc (hot gas coming in), and the
+liquid pipe shows the subcooling of the condensed refrigerant. In cooling the liquid pipe,
+after the expansion valve, sits near Te and the gas pipe adds the superheat. 1-14's liquid
+pipe went down to −2.7 °C while cooling. With the unit on and thermo off in heating, both
+pipes settle about 2 °C above the return air.
 
 The 34-byte frames from indoor units:
 
@@ -427,7 +474,7 @@ Tc and outside air over logs that include about 35 min of compressor running
 | | | | | 22, 24 | 0 → mostly 2–15, at most 0x67/0x7E running | correlates poorly with the compressor speed (r = 0.26) | |
 | | | | | 26 | `02` while running | | |
 | | | | | 32 | compressor speed of the module: 0 off, 20–130 running, continuous | *(hyp)*; ×3 summed over both modules = page `65` bytes 25–26 | `e9_page_e0::COMP_SPEED` |
-| | | | | 36–37 (16-bit) | changes once per defrost, 1–2 min after it starts, and only then; mostly × 0.900 exactly, sometimes up (× 1.1–1.2, once × 1.8 and once × 2.9). Both modules about equal (e.g. 712 and 714). 2,660 → 1,413 on 2026-11-23 (−2.5 °C, defrost every ~55 min), 500–1,460 from 2026-11-27 to 2026-12-02 (defrost every ~130 min) | *(hyp: a learned defrost parameter; not the interval in minutes)*. All 17 changes from 2026-11-29 to 2026-12-02 follow a defrost start; 54 changes in 10 days | |
+| | | | | 36–37 (16-bit) | changes once per defrost and only then. In December 2026 (12 defrosts) it changed 75–130 s *before* page `6A` went to `01 00`, about a minute before the indoor units dropped `0x20` (an earlier version of this note said 1–2 min after the start; against page `6A` it comes first). Within a day mostly × 0.900 per defrost (958 → 862 → 776 on 2026-12-07), up again after a long stop; mostly × 0.900 exactly, sometimes up (× 1.1–1.2, once × 1.8 and once × 2.9). Both modules about equal (e.g. 712 and 714). 2,660 → 1,413 on 2026-11-23 (−2.5 °C, defrost every ~55 min), 500–1,460 from 2026-11-27 to 2026-12-02 (defrost every ~130 min) | *(hyp: a learned defrost parameter; not the interval in minutes)*. All 17 changes from 2026-11-29 to 2026-12-02 follow a defrost start; 54 changes in 10 days | |
 | | | | | 38 | 0 → `50` (80) in 94% of running frames, also `1C`, `4F` | not a fan step: nearly constant while running (2026-11-22..28) | |
 | `E0` | 46 | 1C | 60 s | 14–15 | `40 00` or `20 00` idle / `52 02` running | `20 00` on an idle weekend | |
 | | | | | 17–18 (8.8) | outside air | r = 1.00 | |
@@ -453,6 +500,15 @@ idle and 1.1 °C (sd 0.6) with it running; the iTM shows this second value (10 �
 6.5 °C). Which of the two is closer to the real outside air is open: against the met.no
 forecast the higher one fitted better on a clear frosty night and the lower one better at
 midday.
+
+The page `67` value is disturbed when a group switches to cool while others heat (heat
+recovery). After the switches on 4, 7, 9, 15 and 17 December 2026 it dropped 4–12 °C within
+1–11 minutes and for a few minutes equalled Te from page `65`, then went back.
+On 2026-12-07 it read −8.9 °C at 13:13 (Te −8.9 °C) with 5 °C outside before and after, and
+on 12-17 −3.9 °C (Te −3.9 °C) against 7.6 °C. The second value (page `65` byte 27, `E0`
+byte 15) stayed within 1 °C each time. So the page `67` sensor sits where the outdoor coil
+can reach it *(hyp: the outdoor fan slows during the switch)*, and the second value is the
+safer one to show as outside temperature.
 
 The compressor speed and current fields come from a finding on an ERQ outdoor unit
 ([P1P2MQTT discussion #293](https://github.com/Arnold-n/P1P2MQTT/discussions/293)): on its 43-byte page `65`,
@@ -500,8 +556,9 @@ A closer trace of two of them (2026-11-18):
 - For about 4 minutes page `65` byte 36 (the low byte of the current) climbs from about 125 to 245 with
   Te at +1…+6 °C.
 - Then capacity drops to near 0 within 20 s, Te dips to −3…−5 °C and Tc rises to about
-  44 °C for 2–3 minutes. During this step `F5` byte 19 was `81` on 2-00 and 2-01 only
-  (that flag also comes without sub-state `07`).
+  44 °C for 2–3 minutes. In December 2026 `F5` byte 19 was `81` on all units during the oil
+  return's fast part, as at any time the compressor runs fast (see
+  [`F5` 23 B](#f5-23-b-indoor-status)).
 - The rest runs at capacity 110–135 with Te around 0…+2 °C, followed by sub-state `09`
   on all three modules for a minute or two.
 - The indoor gas pipes stay at 35–51 °C throughout, so the indoor units keep heating:
@@ -925,17 +982,17 @@ The component exposes this per unit as *Malfunction* (problem) and *Malfunction 
   are second characters other than a digit coded (UA, AJ, …)? See [Malfunction codes](#malfunction-codes).
 - `B1` 34 B byte 13 (`44` during the U5 fault).
 - Auto and dry: the `F5` codes `63`/`67` and the `A5` code `17` for dry are not
-  confirmed. Cooling with the compressor actually running is not examined.
+  confirmed.
 - Other iTM functions (remote-controller prohibition, setback, filter reset) and
   their frames.
 - `b3` in the header: fixed per frame type on three systems; whether it names the sender.
 - What the system ID is derived from.
 - `F5` 23 B byte 5 (`0x82`), byte 20 (expansion valve or capacity request?), and
   whether units that report airflow `0` have fixed flaps.
-- `F5` 31 B byte 8 for fan, bytes 17 and 23.
+- `F5` 31 B bytes 17 and 23.
 - The hydrobox: the rest of its 37 B frame, whether byte 9 is a capacity step, and
   how the leaving-water setpoint is commanded.
-- `B1` 46 B bytes 11–12 (a temperature, 21–24 °C), which pipe is A and B, `B1` 34 B
+- `B1` 46 B bytes 11–12 (a temperature 1.5–3.5 °C above the return air), `B1` 34 B
   byte 21 and the mode bytes.
 - The B1 pair 02/05 (1-08/1-00), and why `AD` sources do not match the B1 mapping.
 - `A9` 24 B, `A9` 46 B SS, `AD` XX/YY/ZZ.
@@ -943,8 +1000,10 @@ The component exposes this per unit as *Malfunction* (problem) and *Malfunction 
 - Most `E9` fields marked *(hyp)* above, and what "module 1/2" are on a single-casing
   outdoor unit (the RXQ20 and ERQ report module 1 only).
 - `E9` page `6D`, daily: what it reports (it comes every 24 h + 10 s).
-- The two outside air values (1–3.5 °C apart): which sensor or correction each one is.
-- `F5` byte 19 `81` on the 2-xx units (not seen in the week of 2026-11-23).
+- The two outside air values (1–3.5 °C apart): which sensor or correction each one is,
+  and why page `67` follows Te when a group switches to cool.
+- `F5` byte 19 `81` (set on all units at high compressor speed): what the units do with it.
+- Status bit `0x08` (with heat demand, room further below the setpoint).
 - `E9` page `6A` sub-state `0F` (module 3, end of a defrost) and `06` at a cold start.
 - `A5` payload[3] (which setpoint applies?), payload[10] and payload[13].
 - `A4` frames, and whether `BD` really is group registration (see [`A4` and `BD`](#a4-and-bd-itm-start-up)):
